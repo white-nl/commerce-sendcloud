@@ -59,7 +59,7 @@ class SendcloudVariable extends Component
     public function getShippingOptions(?Store $store = null): array
     {
         $store = $store ?? Plugin::getInstance()->getStores()->getPrimaryStore();
-        return $this->sendcloudApi->getClient()->getShippingOptions($store);
+        return $this->sendcloudApi->getClient($store->id)->getShippingOptions($store);
     }
 
     /**

@@ -5,6 +5,7 @@
 ### Fixed
 
  - Fixed checking linked order in the status webhook from the `external_order_id` with the order number ([#39](https://github.com/white-nl/commerce-sendcloud/issues/39))
+ - Fixed shipping option lookups for secondary stores using the primary store's Sendcloud integration, which could store the primary store's shipping data in the secondary store's cache.
 
 ### Security
 
