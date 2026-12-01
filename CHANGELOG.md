@@ -6,6 +6,10 @@
 
  - Fixed checking linked order in the status webhook from the `external_order_id` with the order number ([#39](https://github.com/white-nl/commerce-sendcloud/issues/39))
 
+### Security
+
+ - Fixed an issue where the `parcel_status_changed` webhook could update or delete order sync records belonging to a different store. The webhook now only acts on orders that belong to the store of the authenticated integration.
+
 ## 5.0.5 - 2026-11-26
 
 ### Fixed
