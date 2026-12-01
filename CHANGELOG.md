@@ -10,9 +10,10 @@
 
 ### Security
 
- - Fixed an issue where the `parcel_status_changed` webhook could update or delete order sync records belonging to a different store. The webhook now only acts on orders that belong to the store of the authenticated integration.
- - Fixed a missing authorization check in the store settings controller. The connect, refresh, disconnect, integration status and shipping options actions now require the `commerce-sendcloud-manageStoreSettings` permission.
- - Fixed an issue where the service point could be set on a cart that didn't belong to the current session. `cart/set-service-point` now only updates the caller's own cart.
+ - Fixed a high issue where the `parcel_status_changed` webhook could update or delete order sync records belonging to a different store. The webhook now only acts on orders that belong to the store of the authenticated integration.
+ - Fixed a high missing authorization check in the store settings controller. The connect, refresh, disconnect, integration status and shipping options actions now require the `commerce-sendcloud-manageStoreSettings` permission.
+ - Fixed a medium issue where the service point could be set on a cart that didn't belong to the current session. `cart/set-service-point` now only updates the caller's own cart.
+ - Fixed medium a CSRF weakness in the Sendcloud CP order actions. "Push to Sendcloud", bulk push and bulk print labels now accept POST requests only. Previously they also accepted GET requests, which skip Craft's CSRF token check. A cross-site link could trigger a push or label creation for a logged-in user who had the permission.
 
 ## 5.0.5 - 2026-11-26
 
