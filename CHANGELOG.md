@@ -11,6 +11,7 @@
 ### Security
 
  - Fixed an issue where the `parcel_status_changed` webhook could update or delete order sync records belonging to a different store. The webhook now only acts on orders that belong to the store of the authenticated integration.
+ - Fixed a missing authorization check in the store settings controller. The connect, refresh, disconnect, integration status and shipping options actions now require the `commerce-sendcloud-manageStoreSettings` permission.
 
 ## 5.0.5 - 2026-11-26
 

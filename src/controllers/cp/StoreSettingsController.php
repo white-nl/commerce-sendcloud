@@ -31,6 +31,23 @@ class StoreSettingsController extends Controller
         $this->getView()->registerAssetBundle(CommerceCpAsset::class);
     }
 
+    /**
+     * @inheritdoc
+     * @throws ForbiddenHttpException
+     */
+    public function beforeAction($action): bool
+    {
+        if (!parent::beforeAction($action)) {
+            return false;
+        }
+
+        // Enforce the store settings permission for every action of this controller,
+        // before any store is resolved or any credentialed client is constructed.
+        $this->requirePermission('commerce-sendcloud-manageStoreSettings');
+
+        return true;
+    }
+
     public function actionIndex(): Response
     {
         $user = Craft::$app->getUser();
