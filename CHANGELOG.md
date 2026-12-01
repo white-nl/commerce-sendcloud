@@ -1,5 +1,27 @@
 # Release Notes for Craft Sendcloud Plugin
 
+## 5.1.0 - 2026-12-01
+
+### Changed
+
+  - The `token` column of `sendcloud_integrations` is now a `text` column. A migration widens it and encrypts existing credentials
+
+### Fixed
+
+ - Fixed checking linked order in the status webhook from the `external_order_id` with the order number ([#39](https://github.com/white-nl/commerce-sendcloud/issues/39))
+ - Fixed shipping option lookups for secondary stores using the primary store's Sendcloud integration, which could store the primary store's shipping data in the secondary store's cache.
+ - Saving a status mapping with a missing or invalid store ID now returns a 404 instead of an error.
+
+### Security
+
+ - Fixed a high issue where the `parcel_status_changed` webhook could update or delete order sync records belonging to a different store. The webhook now only acts on orders that belong to the store of the authenticated integration.
+ - Fixed a high missing authorization check in the store settings controller. The connect, refresh, disconnect, integration status and shipping options actions now require the `commerce-sendcloud-manageStoreSettings` permission.
+ - Fixed a medium issue where the service point could be set on a cart that didn't belong to the current session. `cart/set-service-point` now only updates the caller's own cart.
+ - Fixed medium a CSRF weakness in the Sendcloud CP order actions. "Push to Sendcloud", bulk push and bulk print labels now accept POST requests only. Previously they also accepted GET requests, which skip Craft's CSRF token check. A cross-site link could trigger a push or label creation for a logged-in user who had the permission.
+ - Fixed a medium stored XSS vulnerability where a `javascript:` (or other non-http(s)) tracking URL received from Sendcloud could run when a control panel user clicked the tracking number. Tracking URLs are now only stored and rendered if they are absolute `http`/`https` URLs, and the tracking link in the order details panel now uses `rel="noopener noreferrer"`.
+ - Sendcloud API secrets and webhook tokens are now encrypted at rest using the Craft security key.
+ - The webhook token is now compared with `hash_equals()`.
+
 ## 5.0.5 - 2026-11-26
 
 ### Fixed

@@ -38,13 +38,24 @@ class CartController extends Controller
         $this->response->format = Response::FORMAT_JSON;
         $orderNumber = Craft::$app->request->getRequiredBodyParam('orderNumber');
         $servicePointParams = Craft::$app->request->getRequiredBodyParam('servicePoint');
-        
+
         try {
-            $cart = CommercePlugin::getInstance()->getOrders()->getOrderByNumber($orderNumber);
-            if ($cart->isCompleted) {
-                throw new BadRequestHttpException('Cart is already completed: ' . $orderNumber);
+            // Ownership check: the supplied order number must belong to the cart bound to the
+            // caller's own session. Every failure yields the same response, so order existence
+            // and completion state cannot be inferred.
+            $cart = CommercePlugin::getInstance()->getCarts()->peekCart();
+            if (
+                !is_string($orderNumber) ||
+                !$cart->id ||
+                !is_string($cart->number) ||
+                !hash_equals($cart->number, $orderNumber) ||
+                $cart->isCompleted
+            ) {
+                return [
+                    'success' => false,
+                ];
             }
-            
+
             $status = SendcloudPlugin::getInstance()->orderSync->getOrCreateOrderSyncStatus($cart);
             $status->servicePoint = $servicePointParams;
             if (!SendcloudPlugin::getInstance()->orderSync->saveOrderSyncStatus($status)) {
@@ -53,7 +64,7 @@ class CartController extends Controller
             return [
                 'success' => true,
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'success' => false,
             ];

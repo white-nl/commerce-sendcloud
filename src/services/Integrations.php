@@ -3,6 +3,7 @@
 namespace white\commerce\sendcloud\services;
 
 use craft\base\Component;
+use white\commerce\sendcloud\helpers\CredentialEncryption;
 use white\commerce\sendcloud\models\Integration;
 use white\commerce\sendcloud\records\Integration as IntegrationRecord;
 use yii\base\InvalidArgumentException;
@@ -22,8 +23,8 @@ class Integrations extends Component
     public function getIntegrationById(int $id): ?Integration
     {
         $record = IntegrationRecord::findOne(['id' => $id]);
-        
-        return $record != null ? new Integration($record->toArray()) : null;
+
+        return $record != null ? $this->createModel($record) : null;
     }
 
     /**
@@ -34,7 +35,7 @@ class Integrations extends Component
     {
         $record = IntegrationRecord::findOne(['storeId' => $storeId]);
 
-        return $record != null ? new Integration($record->toArray()) : null;
+        return $record != null ? $this->createModel($record) : null;
     }
 
     /**
@@ -47,8 +48,20 @@ class Integrations extends Component
         foreach (IntegrationRecord::find()->all() as $record) {
             $result[] = new Integration($record->toArray());
         }
-        
+
         return $result;
+    }
+
+    /**
+     * Builds a model from a record, decrypting the stored credentials.
+     */
+    private function createModel(IntegrationRecord $record): Integration
+    {
+        $attributes = $record->toArray();
+        $attributes['token'] = CredentialEncryption::decrypt($attributes['token'] ?? null);
+        $attributes['secretKey'] = CredentialEncryption::decrypt($attributes['secretKey'] ?? null);
+
+        return new Integration($attributes);
     }
 
     /**
@@ -73,10 +86,10 @@ class Integrations extends Component
         }
 
         $record->storeId = $model->storeId;
-        $record->token = $model->token;
+        $record->token = CredentialEncryption::encrypt($model->token);
         $record->externalId = $model->externalId;
         $record->publicKey = $model->publicKey;
-        $record->secretKey = $model->secretKey;
+        $record->secretKey = CredentialEncryption::encrypt($model->secretKey);
         $record->system = $model->system;
         $record->shopUrl = $model->shopUrl;
         $record->webhookUrl = $model->webhookUrl;
@@ -85,7 +98,7 @@ class Integrations extends Component
 
         $record->save(false);
         $model->id = $record->getAttribute('id');
-        
+
         return true;
     }
 

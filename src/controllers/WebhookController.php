@@ -4,10 +4,12 @@
 namespace white\commerce\sendcloud\controllers;
 
 use Craft;
+use craft\commerce\elements\Order;
 use craft\commerce\Plugin as CommercePlugin;
 use craft\errors\ElementNotFoundException;
 use craft\web\Controller;
 use white\commerce\sendcloud\enums\ParcelStatus;
+use white\commerce\sendcloud\models\OrderSyncStatus;
 use white\commerce\sendcloud\SendcloudPlugin;
 use yii\base\Exception;
 use yii\base\InvalidConfigException;
@@ -48,7 +50,7 @@ class WebhookController extends Controller
         $integrationService = SendcloudPlugin::getInstance()->integrations;
 
         $integration = $integrationService->getIntegrationById($id);
-        if (!$integration || $integration->token != $sendcloudToken) {
+        if (!$integration || !hash_equals((string)$integration->token, $sendcloudToken)) {
             throw new NotFoundHttpException('Integration not found.');
         }
 
@@ -104,7 +106,7 @@ class WebhookController extends Controller
                         return;
                     }
                     $parcelId = $parcelData['id'];
-                    $parcelOrderId = $parcelData['external_order_id'];
+                    $parcelOrderNumber = $parcelData['external_order_id'];
 
                     $mutex = Craft::$app->getMutex();
                     $lockName = 'sendcloud:orderWebhook:' . $parcelId;
@@ -113,16 +115,24 @@ class WebhookController extends Controller
                     }
 
                     try {
-                        $status = SendcloudPlugin::getInstance()->orderSync->getOrderSyncStatusByParcelId($parcelId);
-                        if (!$status && empty($parcelOrderId)) {
+                        $status = $this->restrictToStore(SendcloudPlugin::getInstance()->orderSync->getOrderSyncStatusByParcelId($parcelId), $storeId);
+                        if (!$status && empty($parcelOrderNumber)) {
                             // Webhooks can race with label creation in craft; retry once after a short delay.
                             usleep(500000);
-                            $status = SendcloudPlugin::getInstance()->orderSync->getOrderSyncStatusByParcelId($parcelId);
+                            $status = $this->restrictToStore(SendcloudPlugin::getInstance()->orderSync->getOrderSyncStatusByParcelId($parcelId), $storeId);
                         }
                         if (!$status) {
-                            if (!empty($parcelOrderId)) {
-                                SendcloudPlugin::getInstance()->log("Parcel #$parcelId not found. Trying to find by order #$parcelOrderId");
-                                $status = SendcloudPlugin::getInstance()->orderSync->getOrderSyncStatusByOrderId($parcelOrderId);
+                            if (!empty($parcelOrderNumber)) {
+                                SendcloudPlugin::getInstance()->log("Parcel #$parcelId not found. Trying to find by order #$parcelOrderNumber");
+                                $order = Order::find()
+                                    ->storeId($storeId)
+                                    ->number($parcelOrderNumber)
+                                    ->one();
+                                if (empty($order)) {
+                                    SendcloudPlugin::getInstance()->log("No order found with number $parcelOrderNumber");
+                                    return;
+                                }
+                                $status = $this->restrictToStore(SendcloudPlugin::getInstance()->orderSync->getOrderSyncStatusByOrderId($order->getId()), $storeId);
                             }
                             if (!$status) {
                                 SendcloudPlugin::getInstance()->log("Order status change skipped: parcel #$parcelId not found.");
@@ -185,5 +195,22 @@ class WebhookController extends Controller
                 break;
             default:
         }
+    }
+
+    /**
+     * Returns the given order sync status only if its order belongs to the given store.
+     */
+    private function restrictToStore(?OrderSyncStatus $status, int $storeId): ?OrderSyncStatus
+    {
+        if (!$status) {
+            return null;
+        }
+
+        $order = $status->getOrder();
+        if (!$order || (int)$order->storeId !== $storeId) {
+            return null;
+        }
+
+        return $status;
     }
 }

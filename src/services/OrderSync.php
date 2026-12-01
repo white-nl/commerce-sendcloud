@@ -124,6 +124,7 @@ class OrderSync extends Component
             ]);
         }
 
+        $model->trackingUrl = OrderSyncStatus::sanitizeUrl($model->trackingUrl);
         if ($runValidation && !$model->validate()) {
             return false;
         }
@@ -195,7 +196,7 @@ class OrderSync extends Component
                 $isSendcloudShipping = false;
 
                 if ($status && $status->servicePoint) {
-                    foreach ($this->sendcloudApi->getClient()->getShippingOptions($store) as $method) {
+                    foreach ($this->sendcloudApi->getClient($store->id)->getShippingOptions($store) as $method) {
                         // Find the matching sendcloud shipping
                         if ($method->getName() == $order->shippingMethodName) {
                             $isSendcloudShipping = true;

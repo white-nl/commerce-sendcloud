@@ -18,14 +18,14 @@ use yii\web\Response;
 class SettingsController extends Controller
 {
     public const DEFAULT_SENDCLOUD_CONNECT_URL = 'https://panel.sendcloud.sc/shops/craft-commerce/connect/';
-    
+
     public string $sendcloudConnectUrl = self::DEFAULT_SENDCLOUD_CONNECT_URL;
-    
+
     public function init(): void
     {
         parent::init();
 
-        $this->requirePermission('accessPlugin-commerce-sendcloud');
+        $this->requireAdmin();
 
         $this->getView()->registerAssetBundle(CommerceCpAsset::class);
     }
@@ -126,8 +126,12 @@ class SettingsController extends Controller
 
         $params = $this->request->getBodyParams();
 
-        $storeId = $params['storeId'];
-        $store = CommercePlugin::getInstance()->getStores()->getStoreById($storeId);
+        $storeId = $params['storeId'] ?? null;
+        $store = $storeId ? CommercePlugin::getInstance()->getStores()->getStoreById((int)$storeId) : null;
+
+        if (!$store) {
+            throw new HttpException(404, Craft::t('commerce-sendcloud', 'Store not found'));
+        }
 
         $statusMapping = SendcloudPlugin::getInstance()->statusMapping->getStatusMappingByStoreId($store->id);
         $statusMapping->orderStatusesToPush = !empty($params['orderStatusesToPush']) ? $params['orderStatusesToPush'] : [];

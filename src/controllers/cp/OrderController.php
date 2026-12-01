@@ -31,6 +31,7 @@ class OrderController extends Controller
      */
     public function actionPush(): Response
     {
+        $this->requirePostRequest();
         $this->requirePermission('commerce-sendcloud-pushOrders');
 
         $orderId = Craft::$app->getRequest()->getParam('orderId');
@@ -65,6 +66,7 @@ class OrderController extends Controller
      */
     public function actionBulkPush()
     {
+        $this->requirePostRequest();
         $this->requirePermission('commerce-sendcloud-pushOrders');
 
         $orderIds = Craft::$app->getRequest()->getParam('orderIds');
@@ -91,6 +93,7 @@ class OrderController extends Controller
 
     public function actionPrintLabel(): Response
     {
+        $this->requirePostRequest();
         $this->requirePermission('commerce-sendcloud-printLabels');
 
         $orderId = Craft::$app->getRequest()->getRequiredBodyParam('orderId');
@@ -127,6 +130,7 @@ class OrderController extends Controller
 
     public function actionBulkPrintLabels()
     {
+        $this->requirePostRequest();
         $this->requirePermission('commerce-sendcloud-printLabels');
 
         $plugin = SendcloudPlugin::getInstance();
