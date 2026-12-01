@@ -38,13 +38,17 @@ class CartController extends Controller
         $this->response->format = Response::FORMAT_JSON;
         $orderNumber = Craft::$app->request->getRequiredBodyParam('orderNumber');
         $servicePointParams = Craft::$app->request->getRequiredBodyParam('servicePoint');
-        
+
         try {
-            $cart = CommercePlugin::getInstance()->getOrders()->getOrderByNumber($orderNumber);
+            // Only the cart bound to the caller's own session may be modified.
+            $cart = CommercePlugin::getInstance()->getCarts()->peekCart();
+            if (!$cart->id || !is_string($orderNumber) || !hash_equals((string)$cart->number, $orderNumber)) {
+                throw new BadRequestHttpException('Cart does not belong to the current session: ' . $orderNumber);
+            }
             if ($cart->isCompleted) {
                 throw new BadRequestHttpException('Cart is already completed: ' . $orderNumber);
             }
-            
+
             $status = SendcloudPlugin::getInstance()->orderSync->getOrCreateOrderSyncStatus($cart);
             $status->servicePoint = $servicePointParams;
             if (!SendcloudPlugin::getInstance()->orderSync->saveOrderSyncStatus($status)) {
