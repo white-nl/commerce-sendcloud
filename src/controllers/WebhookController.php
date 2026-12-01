@@ -4,10 +4,12 @@
 namespace white\commerce\sendcloud\controllers;
 
 use Craft;
+use craft\commerce\elements\Order;
 use craft\commerce\Plugin as CommercePlugin;
 use craft\errors\ElementNotFoundException;
 use craft\web\Controller;
 use white\commerce\sendcloud\enums\ParcelStatus;
+use white\commerce\sendcloud\models\OrderSyncStatus;
 use white\commerce\sendcloud\SendcloudPlugin;
 use yii\base\Exception;
 use yii\base\InvalidConfigException;
@@ -104,7 +106,7 @@ class WebhookController extends Controller
                         return;
                     }
                     $parcelId = $parcelData['id'];
-                    $parcelOrderId = $parcelData['external_order_id'];
+                    $parcelOrderNumber = $parcelData['external_order_id'];
 
                     $mutex = Craft::$app->getMutex();
                     $lockName = 'sendcloud:orderWebhook:' . $parcelId;
@@ -114,7 +116,7 @@ class WebhookController extends Controller
 
                     try {
                         $status = SendcloudPlugin::getInstance()->orderSync->getOrderSyncStatusByParcelId($parcelId);
-                        if (!$status && empty($parcelOrderId)) {
+                        if (!$status && empty($parcelOrderNumber)) {
                             // Webhooks can race with label creation in craft; retry once after a short delay.
                             usleep(500000);
                             $status = SendcloudPlugin::getInstance()->orderSync->getOrderSyncStatusByParcelId($parcelId);

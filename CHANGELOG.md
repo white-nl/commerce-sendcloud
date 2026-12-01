@@ -1,5 +1,11 @@
 # Release Notes for Craft Sendcloud Plugin
 
+## Unreleased
+
+### Fixed
+
+ - Fixed checking linked order in the status webhook from the `external_order_id` with the order number ([#39](https://github.com/white-nl/commerce-sendcloud/issues/39))
+
 ## 5.0.5 - 2026-11-26
 
 ### Fixed
