@@ -40,13 +40,20 @@ class CartController extends Controller
         $servicePointParams = Craft::$app->request->getRequiredBodyParam('servicePoint');
 
         try {
-            // Only the cart bound to the caller's own session may be modified.
+            // Ownership check: the supplied order number must belong to the cart bound to the
+            // caller's own session. Every failure yields the same response, so order existence
+            // and completion state cannot be inferred.
             $cart = CommercePlugin::getInstance()->getCarts()->peekCart();
-            if (!$cart->id || !is_string($orderNumber) || !hash_equals((string)$cart->number, $orderNumber)) {
-                throw new BadRequestHttpException('Cart does not belong to the current session: ' . $orderNumber);
-            }
-            if ($cart->isCompleted) {
-                throw new BadRequestHttpException('Cart is already completed: ' . $orderNumber);
+            if (
+                !is_string($orderNumber) ||
+                !$cart->id ||
+                !is_string($cart->number) ||
+                !hash_equals($cart->number, $orderNumber) ||
+                $cart->isCompleted
+            ) {
+                return [
+                    'success' => false,
+                ];
             }
 
             $status = SendcloudPlugin::getInstance()->orderSync->getOrCreateOrderSyncStatus($cart);
@@ -57,7 +64,7 @@ class CartController extends Controller
             return [
                 'success' => true,
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [
                 'success' => false,
             ];
