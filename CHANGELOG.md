@@ -1,6 +1,6 @@
 # Release Notes for Craft Sendcloud Plugin
 
-## Unreleased
+## 5.1.0 - 2026-12-01
 
 ### Changed
 
