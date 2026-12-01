@@ -14,6 +14,7 @@
  - Fixed a high missing authorization check in the store settings controller. The connect, refresh, disconnect, integration status and shipping options actions now require the `commerce-sendcloud-manageStoreSettings` permission.
  - Fixed a medium issue where the service point could be set on a cart that didn't belong to the current session. `cart/set-service-point` now only updates the caller's own cart.
  - Fixed medium a CSRF weakness in the Sendcloud CP order actions. "Push to Sendcloud", bulk push and bulk print labels now accept POST requests only. Previously they also accepted GET requests, which skip Craft's CSRF token check. A cross-site link could trigger a push or label creation for a logged-in user who had the permission.
+ - Fixed a medium stored XSS vulnerability where a `javascript:` (or other non-http(s)) tracking URL received from Sendcloud could run when a control panel user clicked the tracking number. Tracking URLs are now only stored and rendered if they are absolute `http`/`https` URLs, and the tracking link in the order details panel now uses `rel="noopener noreferrer"`.
 
 ## 5.0.5 - 2026-11-26
 

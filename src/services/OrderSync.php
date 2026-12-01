@@ -124,6 +124,7 @@ class OrderSync extends Component
             ]);
         }
 
+        $model->trackingUrl = OrderSyncStatus::sanitizeUrl($model->trackingUrl);
         if ($runValidation && !$model->validate()) {
             return false;
         }

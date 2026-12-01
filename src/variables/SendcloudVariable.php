@@ -113,7 +113,7 @@ class SendcloudVariable extends Component
      */
     public function getTrackingUrl(Order $order): ?string
     {
-        return $this->getOrderSyncStatus($order)?->trackingUrl;
+        return $this->getOrderSyncStatus($order)?->getSafeTrackingUrl();
     }
 
     /**

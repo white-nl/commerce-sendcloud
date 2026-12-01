@@ -19,9 +19,14 @@
             <div class="data">
                 <h5 class="heading">{{ "Tracking number"|t('commerce-sendcloud') }}</h5>
                 <p class="value">
-                    <a href="{{ status.trackingUrl }}" target="_blank" class="go">
+                    {% set safeTrackingUrl = status.safeTrackingUrl %}
+                    {% if safeTrackingUrl %}
+                        <a href="{{ safeTrackingUrl }}" target="_blank" rel="noopener noreferrer" class="go">
+                            {{- status.trackingNumber -}}
+                        </a>
+                    {% else %}
                         {{- status.trackingNumber -}}
-                    </a>
+                    {% endif %}
                 </p>
             </div>
         {% endif %}

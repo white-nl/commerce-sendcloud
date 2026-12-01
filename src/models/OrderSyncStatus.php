@@ -76,7 +76,48 @@ class OrderSyncStatus extends Model
     {
         return [
             [['orderId'], 'required'],
+            [['trackingUrl'], 'filter', 'filter' => fn($value) => self::sanitizeUrl($value)]
         ];
+    }
+
+    /**
+     * Returns the given URL only if it is an absolute http(s) URL with a host and without
+     * whitespace or control characters; otherwise returns null.
+     *
+     * @param mixed $url
+     * @return string|null
+     */
+    public static function sanitizeUrl(mixed $url): ?string
+    {
+        if (!is_string($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+        if ($url === '' || preg_match('/[\x00-\x20\x7f-\x9f\\\\<>"\'`]/u', $url)) {
+            return null;
+        }
+
+        $parts = parse_url($url);
+        if ($parts === false || empty($parts['scheme']) || empty($parts['host'])) {
+            return null;
+        }
+
+        if (!in_array(strtolower($parts['scheme']), ['http', 'https'], true)) {
+            return null;
+        }
+
+        return $url;
+    }
+
+    /**
+     * Returns the tracking URL if it is safe to be used as a link target, otherwise null.
+     *
+     * @return string|null
+     */
+    public function getSafeTrackingUrl(): ?string
+    {
+        return self::sanitizeUrl($this->trackingUrl);
     }
 
     /**
