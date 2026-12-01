@@ -60,7 +60,7 @@ class SendcloudPlugin extends Plugin
         ];
     }
 
-    public string $schemaVersion = '4.1.0';
+    public string $schemaVersion = '4.1.1';
 
     use Routes;
 

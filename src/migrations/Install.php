@@ -15,7 +15,7 @@ class Install extends Migration
             $this->createTable('{{%sendcloud_integrations}}', [
                 'id' => $this->primaryKey(),
                 'storeId' => $this->integer()->notNull(),
-                'token' => $this->string(16)->notNull(),
+                'token' => $this->text()->notNull(),
                 'externalId' => $this->integer(),
                 'publicKey' => $this->text(),
                 'secretKey' => $this->text(),
@@ -31,7 +31,7 @@ class Install extends Migration
 
             $this->createIndex(null, '{{%sendcloud_integrations}}', ['storeId'], true);
         }
-        
+
         if (!$this->db->tableExists('{{%sendcloud_ordersyncstatus}}')) {
             $this->createTable('{{%sendcloud_ordersyncstatus}}', [
                 'id' => $this->bigPrimaryKey(),

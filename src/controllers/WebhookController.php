@@ -50,7 +50,7 @@ class WebhookController extends Controller
         $integrationService = SendcloudPlugin::getInstance()->integrations;
 
         $integration = $integrationService->getIntegrationById($id);
-        if (!$integration || $integration->token != $sendcloudToken) {
+        if (!$integration || !hash_equals((string)$integration->token, $sendcloudToken)) {
             throw new NotFoundHttpException('Integration not found.');
         }
 
