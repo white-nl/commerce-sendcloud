@@ -1,5 +1,13 @@
 # Release Notes for Craft Sendcloud Plugin
 
+## Unreleased
+
+### Fixed
+
+ - Batch printing now checks Sendcloud's shipment documents after a label PDF `not_found` response and waits up to 25 seconds for labels still being generated, without retrying label creation.
+ - All parcel IDs from accepted asynchronous label requests are retained for subsequent print attempts, including multicollo shipments and partial creation failures. Existing parcel references are reused even with a stale `NO_LABEL` status.
+ - Batch printing reports partial failures, announcement errors and timeouts explicitly, with privacy-safe order and parcel references in its error logs.
+
 ## 5.1.0 - 2026-12-01
 
 ### Changed

@@ -2,7 +2,6 @@
 
 namespace white\commerce\sendcloud\exception;
 
-use craft\helpers\Json;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\TransferException;
@@ -43,6 +42,25 @@ class SendcloudRequestException extends SendcloudClientException
         return $this->pointer;
     }
 
+    public function getHttpStatusCode(): ?int
+    {
+        $previous = $this->getPrevious();
+        return $previous instanceof RequestException ? $previous->getResponse()?->getStatusCode() : null;
+    }
+
+    public function getApiErrorCode(): ?string
+    {
+        $previous = $this->getPrevious();
+        $response = $previous instanceof RequestException ? $previous->getResponse() : null;
+        if ($response === null) {
+            return null;
+        }
+
+        $data = json_decode((string)$response->getBody(), true);
+        $code = $data['errors'][0]['code'] ?? null;
+        return is_string($code) ? $code : null;
+    }
+
     public static function parseGuzzleException(
         TransferException $exception,
         string $defaultMessage = null,
@@ -54,9 +72,10 @@ class SendcloudRequestException extends SendcloudClientException
         $responseMessage = null;
         $responsePointer = null;
 
-        if ($exception instanceof RequestException && $exception->getMessage()) {
-            $responseData = Json::decodeIfJson($exception->getResponse()->getBody(), true);
-            $responseCode = (int)$responseData['errors'][0]['code'] ?? null;
+        if ($exception instanceof RequestException && $exception->getResponse() !== null) {
+            $responseData = json_decode((string)$exception->getResponse()->getBody(), true);
+            $apiCode = $responseData['errors'][0]['code'] ?? null;
+            $responseCode = is_numeric($apiCode) ? (int)$apiCode : $exception->getResponse()->getStatusCode();
             $responseMessage = $responseData['errors'][0]['detail'] ?? null;
             $responsePointer = $responseData['errors'][0]['source']['pointer'] ?? null;
         }
@@ -72,9 +91,9 @@ class SendcloudRequestException extends SendcloudClientException
         } elseif ($exception->getCode() === 412) {
             $message = 'Sendcloud account is not fully configured yet.';
 
-            if (stripos($responseMessage, 'no address data') !== false) {
+            if (stripos($responseMessage ?? '', 'no address data') !== false) {
                 $code = SendcloudExceptionCode::NO_ADDRESS_DATA;
-            } elseif (stripos($responseMessage, 'not allowed to announce') !== false) {
+            } elseif (stripos($responseMessage ?? '', 'not allowed to announce') !== false) {
                 $code = SendcloudExceptionCode::NOT_ALLOWED_TO_ANNOUNCE;
             }
         }

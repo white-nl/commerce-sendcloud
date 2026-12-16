@@ -9,6 +9,7 @@ use yii\db\ActiveQuery;
 
 /**
  * @property int|null $parcelId
+ * @property array|null $labelParcelIds
  * @property int|null $statusId
  * @property string|null $statusMessage
  * @property string|null $carrier

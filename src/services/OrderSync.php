@@ -318,6 +318,27 @@ class OrderSync extends Component
     }
 
     /**
+     * Save only the announcement references, without overwriting concurrent webhook status updates.
+     * @param int[] $parcelIds
+     */
+    public function saveLabelParcelIds(OrderSyncStatus $status, array $parcelIds): void
+    {
+        $record = OrderSyncStatusRecord::findOne($status->id);
+        if (!$record instanceof OrderSyncStatusRecord) {
+            throw new SendcloudStateException('Could not save Sendcloud parcel references.');
+        }
+        $record->parcelId = $parcelIds[0];
+        $record->labelParcelIds = $parcelIds;
+        $record->lastError = null;
+        if (!$record->save(false, ['parcelId', 'labelParcelIds', 'lastError', 'dateUpdated'])) {
+            throw new SendcloudStateException('Could not save Sendcloud parcel references.');
+        }
+        $status->parcelId = $parcelIds[0];
+        $status->labelParcelIds = $parcelIds;
+        $status->lastError = null;
+    }
+
+    /**
      * @param Order $order
      * @return bool
      * @throws SiteNotFoundException
@@ -335,13 +356,17 @@ class OrderSync extends Component
         try {
             $store = $order->getStore();
             $client = $this->sendcloudApi->getClient($store->id);
-            if (!$status || $status->isLabelCreated()) {
+            if (!$status || $status->getLabelParcelIds()) {
                 return false;
             }
 
             $response = $client->createLabel($order);
 
-            $status->parcelId = $response['parcel_id'];
+            $parcelIds = BulkLabels::parcelIdsFromResponse($response ?? []);
+            if (!$parcelIds) {
+                throw new SendcloudStateException('Sendcloud did not return parcel references.');
+            }
+            $this->saveLabelParcelIds($status, $parcelIds);
             if (array_key_exists('tracking_number', $response)) {
                 $status->trackingNumber = $response['tracking_number'];
                 $status->trackingUrl = $response['tracking_url'];

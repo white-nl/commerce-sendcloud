@@ -27,6 +27,9 @@ class OrderSyncStatus extends Model
     /** @var integer|null */
     public ?int $parcelId = null;
 
+    /** @var int[]|null All parcels returned by an accepted asynchronous label request. */
+    public ?array $labelParcelIds = null;
+
     public ?int $statusId = null;
 
     public ?string $statusMessage = null;
@@ -160,5 +163,14 @@ class OrderSyncStatus extends Model
     public function isLabelCreated(): bool
     {
         return $this->parcelId && $this->parcelStatus !== ParcelStatus::NO_LABEL;
+    }
+
+    /**
+     * A parcel reference is not proof of PDF availability, but must not trigger another announcement.
+     * @return int[]
+     */
+    public function getLabelParcelIds(): array
+    {
+        return $this->labelParcelIds ?: ($this->parcelId ? [$this->parcelId] : []);
     }
 }
