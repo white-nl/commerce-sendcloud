@@ -187,7 +187,7 @@ class SendcloudClient extends Component
      * @param string[] $orderNumbers
      * @param int $integrationId
      * @param bool $applyShippingRules
-     * @return array{data: array<int, array<string, mixed>>, errors?: array<int, array<string, mixed>>}
+     * @return array{data?: array<int, array<string, mixed>>, errors?: array<int, array<string, mixed>>}
      * @throws SendcloudRequestException
      */
     public function createLabels(array $orderNumbers, int $integrationId, bool $applyShippingRules = false): array
@@ -222,7 +222,7 @@ class SendcloudClient extends Component
      */
     public function getLabelPdf(OrderSyncStatus $status, ?LabelFormat $format = null): string
     {
-        if (!$status->isLabelCreated()) {
+        if (!$status->getLabelParcelIds()) {
             try {
                 $order = $status->getOrder();
                 $integration = SendcloudPlugin::getInstance()->integrations->getIntegrationByStoreId($order->storeId);
@@ -288,6 +288,14 @@ class SendcloudClient extends Component
      */
     public function getLabelsPdf(array $parcelIds, ?LabelFormat $format = null): string
     {
+        return $this->downloadLabelsPdf($parcelIds, $format);
+    }
+
+    /**
+     * @param int[] $parcelIds
+     */
+    protected function downloadLabelsPdf(array $parcelIds, ?LabelFormat $format = null, ?float $timeout = null): string
+    {
         if (empty($parcelIds)) {
             throw new SendcloudStateException('No parcels were provided to download labels for.');
         }
@@ -303,15 +311,126 @@ class SendcloudClient extends Component
         }
 
         try {
-            $response = $this->guzzleClient->get('parcel-documents/label?' . implode('&', $query), [
+            $options = [
                 RequestOptions::HEADERS => [
                     'Accept' => 'application/pdf',
                 ],
-            ]);
+            ];
+            if ($timeout !== null) {
+                $options[RequestOptions::TIMEOUT] = $timeout;
+                $options[RequestOptions::CONNECT_TIMEOUT] = min(5, $timeout);
+            }
+            $response = $this->guzzleClient->get('parcel-documents/label?' . implode('&', $query), $options);
             return $response->getBody()->getContents();
         } catch (TransferException $exception) {
             throw (new SendcloudRequestException())->parseGuzzleException($exception, Craft::t('commerce-sendcloud', "Failed to get label PDF's"));
         }
+    }
+
+    /**
+     * Wait at most 25 seconds, including HTTP requests. Only a documented not_found response
+     * triggers a shipment lookup; a 404 alone is not evidence that a label is being generated.
+     * @param int[] $parcelIds
+     */
+    public function getLabelsPdfWhenReady(array $parcelIds): string
+    {
+        $deadline = $this->labelClock() + 25;
+        try {
+            do {
+                try {
+                    return $this->downloadLabelsPdf($parcelIds, null, $this->remainingLabelTime($deadline));
+                } catch (SendcloudRequestException $exception) {
+                    if ($exception->getHttpStatusCode() !== 404 || $exception->getApiErrorCode() !== 'not_found') {
+                        throw $exception;
+                    }
+
+                    SendcloudPlugin::log('Sendcloud label PDF returned HTTP 404 (not_found); checking shipment documents; parcel IDs: ' . implode(',', $parcelIds));
+                    if ($this->areLabelDocumentsAvailable($parcelIds, $this->remainingLabelTime($deadline))) {
+                        throw $exception;
+                    }
+
+                    do {
+                        $this->waitForLabelDocuments(min(2, $this->remainingLabelTime($deadline)));
+                    } while (!$this->areLabelDocumentsAvailable($parcelIds, $this->remainingLabelTime($deadline)));
+                }
+            } while (true);
+        } catch (SendcloudRequestException $exception) {
+            if ($exception->getHttpStatusCode() === null) {
+                $this->remainingLabelTime($deadline);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * @param int[] $parcelIds
+     */
+    protected function areLabelDocumentsAvailable(array $parcelIds, float $timeout): bool
+    {
+        try {
+            $response = $this->guzzleClient->get('shipments', [
+                RequestOptions::QUERY => ['ids' => implode(',', $parcelIds), 'page_size' => 100],
+                RequestOptions::TIMEOUT => $timeout,
+                RequestOptions::CONNECT_TIMEOUT => min(5, $timeout),
+            ]);
+        } catch (TransferException $exception) {
+            throw SendcloudRequestException::parseGuzzleException($exception, 'Failed to check Sendcloud label availability.');
+        }
+
+        $data = Json::decodeIfJson($response->getBody());
+        if (!is_array($data) || !isset($data['data']) || !is_array($data['data'])) {
+            throw new SendcloudStateException('Invalid Sendcloud shipment response.');
+        }
+
+        $found = [];
+        $ready = [];
+        foreach ($data['data'] as $shipment) {
+            $relevant = false;
+            foreach ($shipment['parcels'] ?? [] as $parcel) {
+                $id = (int)($parcel['id'] ?? 0);
+                if (!in_array($id, $parcelIds, true)) {
+                    continue;
+                }
+                $relevant = true;
+                $found[] = $id;
+                if (($parcel['status']['code'] ?? null) === 'CANCELLED') {
+                    throw new SendcloudStateException('A Sendcloud parcel has been cancelled. Check the shipment in Sendcloud.');
+                }
+                foreach ($parcel['documents'] ?? [] as $document) {
+                    if (($document['document_type'] ?? $document['type'] ?? null) === 'label' && !empty($document['link'])) {
+                        $ready[] = $id;
+                        break;
+                    }
+                }
+            }
+            if ($relevant && !empty($shipment['errors'])) {
+                // Carrier error details may contain addresses: never include the response in logs.
+                throw new SendcloudStateException('Sendcloud reported a shipment announcement error. Check the shipment in Sendcloud.');
+            }
+        }
+        if (array_diff($parcelIds, $found)) {
+            throw new SendcloudStateException('Sendcloud could not find every requested parcel. Check the parcels in Sendcloud.');
+        }
+        return !array_diff($parcelIds, $ready);
+    }
+
+    private function remainingLabelTime(float $deadline): float
+    {
+        $remaining = $deadline - $this->labelClock();
+        if ($remaining <= 0) {
+            throw new SendcloudStateException('Sendcloud labels are not available after 25 seconds. Try printing again; existing parcels will be reused.');
+        }
+        return $remaining;
+    }
+
+    protected function labelClock(): float
+    {
+        return hrtime(true) / 1e9;
+    }
+
+    protected function waitForLabelDocuments(float $seconds): void
+    {
+        usleep((int)($seconds * 1000000));
     }
 
     public function getReturnPortalUrl(int $parcelId): ?string

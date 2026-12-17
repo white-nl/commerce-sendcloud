@@ -9,10 +9,10 @@ use craft\errors\MissingComponentException;
 use craft\helpers\Queue;
 use craft\web\Controller;
 use white\commerce\sendcloud\exception\SendcloudRequestException;
-use white\commerce\sendcloud\models\Integration;
-use white\commerce\sendcloud\models\OrderSyncStatus;
+use white\commerce\sendcloud\exception\SendcloudStateException;
 use white\commerce\sendcloud\queue\jobs\PushOrder;
 use white\commerce\sendcloud\SendcloudPlugin;
+use white\commerce\sendcloud\services\BulkLabels;
 use yii\base\InvalidConfigException;
 use yii\web\BadRequestHttpException;
 use yii\web\ForbiddenHttpException;
@@ -134,83 +134,18 @@ class OrderController extends Controller
         $this->requirePermission('commerce-sendcloud-printLabels');
 
         $plugin = SendcloudPlugin::getInstance();
-        $orderIds = Craft::$app->getRequest()->getParam('orderIds');
-        $storeId = null;
-        $parcelIds = [];
-        $statusesByOrderNumber = [];
-
-        foreach ($orderIds as $orderId) {
-            $status = $plugin->orderSync->getOrderSyncStatusByOrderId($orderId);
-            if ($status) {
-                $order = $status->getOrder();
-                if ($order === null) {
-                    continue;
-                }
-                $storeId ??= $order->storeId;
-
-                if (!$status->isLabelCreated()) {
-                    $statusesByOrderNumber[$order->number] = $status;
-                    continue;
-                }
-
-                $parcelIds[] = $status->parcelId;
-            }
-        }
-
-        if ($storeId === null) {
-            Craft::$app->getSession()->setError(Craft::t('commerce-sendcloud', "Could not get Sendcloud label. Please check the error logs for more details."));
-            return $this->redirectToPostedUrl();
-        }
-
         try {
-            if (!empty($statusesByOrderNumber)) {
-                $integration = $plugin->integrations->getIntegrationByStoreId($storeId);
-                if (!$integration instanceof Integration) {
-                    throw new \RuntimeException(sprintf('Integration not found for store #%s.', $storeId));
-                }
-
-                $client = $plugin->sendcloudApi->getClient($storeId);
-                foreach (array_chunk(array_keys($statusesByOrderNumber), 20) as $orderNumberChunk) {
-                    $response = $client->createLabels(
-                        $orderNumberChunk,
-                        $integration->externalId,
-                        $plugin->getSettings()->isApplyShippingRules(),
-                    );
-                    foreach ($response['data'] as $labelData) {
-                        $orderNumber = (string)($labelData['order_id'] ?? '');
-                        if ($orderNumber === '' || !isset($statusesByOrderNumber[$orderNumber])) {
-                            continue;
-                        }
-
-                        $status = $statusesByOrderNumber[$orderNumber];
-                        $newParcelIds = $labelData['parcels_ids'] ?? [];
-                        if (empty($newParcelIds) && isset($labelData['parcel_id'])) {
-                            $newParcelIds = [(int)$labelData['parcel_id']];
-                        }
-                        if (empty($newParcelIds)) {
-                            continue;
-                        }
-
-                        /** @var OrderSyncStatus $status */
-                        $status->parcelId = (int)$newParcelIds[0];
-                        $status->lastError = null;
-                        $plugin->orderSync->saveOrderSyncStatus($status);
-                        array_push($parcelIds, ...$newParcelIds);
-                    }
-                }
-            }
-
-            $parcelIds = array_values(array_unique(array_map('intval', $parcelIds)));
-            if (empty($parcelIds)) {
-                Craft::$app->getSession()->setError(Craft::t('commerce-sendcloud', "Could not get Sendcloud label. Please check the error logs for more details."));
-                return $this->redirectToPostedUrl();
-            }
-
-            $client = $plugin->sendcloudApi->getClient($storeId);
-            $labels = $client->getLabelsPdf($parcelIds);
+            $labels = (new BulkLabels(
+                $plugin->orderSync,
+                $plugin->sendcloudApi,
+                $plugin->integrations,
+                $plugin->getSettings()->isApplyShippingRules(),
+            ))->getPdf(Craft::$app->getRequest()->getRequiredBodyParam('orderIds'));
         } catch (\Exception $e) {
-            $plugin->error("Could not print Sendcloud labels.", $e);
-            Craft::$app->getSession()->setError(Craft::t('commerce-sendcloud', "Could not get Sendcloud label. Please check the error logs for more details."));
+            $message = $e instanceof SendcloudStateException
+                ? $e->getMessage()
+                : 'Could not get Sendcloud labels. Check the error logs and Sendcloud for details. Accepted parcels will be reused when printing again.';
+            Craft::$app->getSession()->setError(Craft::t('commerce-sendcloud', $message));
 
             return $this->redirectToPostedUrl();
         }

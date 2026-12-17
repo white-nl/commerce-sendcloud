@@ -37,6 +37,7 @@ class Install extends Migration
                 'id' => $this->bigPrimaryKey(),
                 'orderId' => $this->integer()->notNull(),
                 'parcelId' => $this->integer()->null(),
+                'labelParcelIds' => $this->json(),
                 'statusId' => $this->integer()->null(),
                 'statusMessage' => $this->string(255),
                 'carrier' => $this->string(64)->null(),
